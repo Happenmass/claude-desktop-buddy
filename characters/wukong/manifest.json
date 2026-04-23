@@ -1,0 +1,19 @@
+{
+  "name": "wukong",
+  "colors": {
+    "body": "#D4AF37",
+    "bg": "#000000",
+    "text": "#FFFFFF",
+    "textDim": "#808080",
+    "ink": "#000000"
+  },
+  "states": {
+    "sleep": "sleep.gif",
+    "idle": ["idle_1.gif", "idle_2.gif", "idle_3.gif"],
+    "busy": "busy.gif",
+    "attention": "attention.gif",
+    "celebrate": "celebrate.gif",
+    "dizzy": "dizzy.gif",
+    "heart": "heart.gif"
+  }
+}
