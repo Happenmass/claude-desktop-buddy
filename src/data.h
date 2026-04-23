@@ -1,6 +1,8 @@
 #pragma once
 #include <Arduino.h>
 #include <ArduinoJson.h>
+#include <sys/time.h>
+#include <time.h>
 #include "ble_bridge.h"
 #include "xfer.h"
 
@@ -77,6 +79,10 @@ static void _applyJson(const char* line, TamaState* out) {
   JsonArray t = doc["time"];
   if (!t.isNull() && t.size() == 2) {
     time_t local = (time_t)t[0].as<uint32_t>() + (int32_t)t[1];
+    // Set both the hardware RTC (for boards that have one, like StickC Plus)
+    // and the ESP32 system clock. StickS3 has no BM8563 — M5.Rtc there is
+    // effectively a no-op, so clockRefreshRtc must fall back to the system
+    // clock. Set unconditionally so one code path works everywhere.
     struct tm lt; gmtime_r(&local, &lt);
     m5::rtc_time_t tm;
     tm.hours = (int8_t)lt.tm_hour;
@@ -89,6 +95,8 @@ static void _applyJson(const char* line, TamaState* out) {
     dt.year = (int16_t)(lt.tm_year + 1900);
     M5.Rtc.setTime(&tm);
     M5.Rtc.setDate(&dt);
+    struct timeval tv = { (time_t)local, 0 };
+    settimeofday(&tv, nullptr);
     extern uint32_t _clkLastRead;
     _clkLastRead = 0;   // force re-read so _clkDt and _rtcValid agree
     _rtcValid = true;

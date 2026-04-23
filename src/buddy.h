@@ -9,7 +9,7 @@ void buddyInit();
 void buddyTick(uint8_t personaState);
 void buddyInvalidate();
 namespace lgfx { inline namespace v1 { class LGFXBase; } }
-void buddyRenderTo(lgfx::v1::LGFXBase* tgt, uint8_t personaState);
+void buddyRenderTo(lgfx::v1::LGFXBase* tgt, uint8_t personaState, int yOffset = 0);
 void buddySetSpecies(const char* name);
 void buddySetSpeciesIdx(uint8_t idx);
 void buddyNextSpecies();

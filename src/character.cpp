@@ -256,9 +256,13 @@ const Palette& characterPalette() { return pal; }
 void characterRenderTo(lgfx::v1::LGFXBase* tgt, int cx, int cy) {
   if (!gifOpen) return;   // caller opens via characterSetState(activeState)
   lgfx::v1::LGFXBase* prevT = _tgt; bool prevP = peekMode; int px = gifX, py = gifY;
-  _tgt = tgt; peekMode = true;
-  gifX = cx - gifW / 4;
-  gifY = cy - gifH / 4;
+  // Full-size (not peek) for the landscape clock — peek's 2:1 downscale
+  // leaves the GIF tiny in the left half. Bounds checks in gifDrawCb use
+  // spr.{width,height} (135×240) which are permissive enough for typical
+  // GIFs (≤80px) centered in the landscape left column.
+  _tgt = tgt; peekMode = false;
+  gifX = cx - gifW / 2;
+  gifY = cy - gifH / 2;
   uint32_t now = millis();
   if (now >= nextFrameAt) {
     int delayMs = 0;

@@ -103,6 +103,7 @@ static void applyBrightness() { M5.Lcd.setBrightness(50 + brightLevel * 51); }
 static void wake() {
   lastInteractMs = millis();
   if (screenOff) {
+    setCpuFrequencyMhz(240);
     M5.Lcd.wakeup();
     applyBrightness();
     screenOff = false;
@@ -369,11 +370,32 @@ static void clockRefreshRtc() {
   }
   M5.Rtc.getTime(&_clkTm);
   M5.Rtc.getDate(&_clkDt);
+  // StickS3 has no physical RTC chip, so M5.Rtc reads return uninitialized
+  // garbage (e.g. hours=42949). Fall back to the ESP32 system clock set
+  // by data.h on the bridge's time sync — gives a single consistent path
+  // across boards with and without a BM8563.
+  if (b == m5::board_t::board_M5StickS3) {
+    time_t now = time(nullptr);
+    struct tm lt; gmtime_r(&now, &lt);
+    _clkTm.hours   = (int8_t)lt.tm_hour;
+    _clkTm.minutes = (int8_t)lt.tm_min;
+    _clkTm.seconds = (int8_t)lt.tm_sec;
+    _clkDt.weekDay = (int8_t)lt.tm_wday;
+    _clkDt.month   = (int8_t)(lt.tm_mon + 1);
+    _clkDt.date    = (int8_t)lt.tm_mday;
+    _clkDt.year    = (int16_t)(lt.tm_year + 1900);
+  }
 }
 
 static void clockUpdateOrient() {
   float ax, ay, az;
   M5.Imu.getAccel(&ax, &ay, &az);
+  // StickS3's IMU is a different chip with the long edge along Y, not X.
+  // Remap so the rest of this function can stay axis-agnostic and the 1↔3
+  // direction matches StickC Plus (positive ax = orientation 1).
+  if (M5.getBoard() == m5::board_t::board_M5StickS3) {
+    float t = ax; ax = ay; ay = t;
+  }
   uint8_t lock = settings().clockRot;
   if (lock == 1) { clockOrient = 0; return; }
   if (lock == 2) {
@@ -470,17 +492,20 @@ static void drawClock() {
     if (buddyMode) {
       // ASCII glyphs don't self-clear; wipe the box each tick. Species
       // hardcode BUDDY_X_CENTER=67 / BUDDY_Y_OVERLAY=6 for particles so
-      // keep portrait coords and just swap the surface — pet lands
-      // upper-left of landscape, which is where we want it anyway.
-      M5.Lcd.fillRect(0, 0, 115, 90, p.bg);
-      buddyRenderTo(&M5.Lcd, activeState);
+      // keep portrait coords and just swap the surface. Y offset shifts
+      // the body down so the ~82px tall figure is vertically centered
+      // in the 135px landscape height (overlay particles also shift).
+      M5.Lcd.fillRect(0, 0, 120, 135, p.bg);
+      buddyRenderTo(&M5.Lcd, activeState, 26);
     } else {
       // Full-frame GIFs paint every pixel (transparent → pal.bg), so a
       // per-tick clear just adds a visible black flash between wipe and
       // last scanline. The entry fillScreen on paintedOrient change
-      // already covers the surround.
+      // already covers the surround. Center vertically (y=67 = 135/2)
+      // and at full size (no peek downscale) — fits typical ≤80px GIFs
+      // in the left ~120px column without overlapping the time block.
       characterSetState(activeState);
-      characterRenderTo(&M5.Lcd, 57, 45);
+      characterRenderTo(&M5.Lcd, 60, 67);
     }
   }
   M5.Lcd.setRotation(0);
@@ -1270,6 +1295,7 @@ void loop() {
       && millis() - lastInteractMs > SCREEN_OFF_MS) {
     M5.Lcd.sleep();
     screenOff = true;
+    setCpuFrequencyMhz(80);
   }
 
   delay(screenOff ? 100 : 16);
